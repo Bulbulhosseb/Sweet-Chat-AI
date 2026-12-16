@@ -1,65 +1,96 @@
 exports.handler = async (event) => {
   const headers = {
-    "Content-Type": "application/json",
+    "Content-Type": "application/json; charset=utf-8",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Methods": "POST, OPTIONS"
   };
 
+  const json = (statusCode, data) => ({
+    statusCode,
+    headers,
+    body: JSON.stringify(data)
+  });
+
+  // OPTIONS request
   if (event.httpMethod === "OPTIONS") {
     return {
-      statusCode: 200,
+      statusCode: 204,
       headers,
       body: ""
     };
   }
 
+  // Only POST is accepted
   if (event.httpMethod !== "POST") {
-    return {
-      statusCode: 405,
-      headers,
-      body: JSON.stringify({
-        error: "Method not allowed"
-      })
-    };
+    return json(405, {
+      success: false,
+      error: "Method not allowed. Please use POST."
+    });
   }
 
   try {
+    console.log("Chat Function: POST request received");
+
+    // Check API key
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      throw new Error("GEMINI_API_KEY is missing in Netlify");
+      console.error("GEMINI_API_KEY is missing");
+
+      return json(500, {
+        success: false,
+        error: "GEMINI_API_KEY Netlify environment variable-এ পাওয়া যায়নি।"
+      });
     }
 
-    const body = JSON.parse(event.body || "{}");
+    // Read request body
+    let body;
 
-    const character = body.character || "বন্ধু";
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch (error) {
+      return json(400, {
+        success: false,
+        error: "Invalid request JSON."
+      });
+    }
 
+    const character = String(body.character || "বন্ধু");
     const history = Array.isArray(body.history)
       ? body.history
       : [];
 
+    // Prepare chat history
     const contents = history
       .slice(-16)
-      .map(item => ({
-        role: item.role === "model" ? "model" : "user",
-        parts: [{
-          text: String(item.parts?.[0]?.text || "")
-        }]
-      }))
-      .filter(item => item.parts[0].text.trim());
+      .map(item => {
+        const role = item.role === "model"
+          ? "model"
+          : "user";
+
+        const message = String(
+          item.parts?.[0]?.text || ""
+        ).trim();
+
+        return {
+          role,
+          parts: [{ text: message }]
+        };
+      })
+      .filter(item => item.parts[0].text.length > 0);
 
     if (contents.length === 0) {
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({
-          error: "No chat message received"
-        })
-      };
+      return json(400, {
+        success: false,
+        error: "No chat message received."
+      });
     }
 
-    const response = await fetch(
+    console.log("Sending request to Gemini");
+
+    // Gemini API
+    const geminiResponse = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
       {
         method: "POST",
@@ -70,12 +101,16 @@ exports.handler = async (event) => {
         body: JSON.stringify({
           systemInstruction: {
             parts: [{
-              text:
-                `তুমি Sweet Chat AI-এর ${character}।
-                তুমি একজন বন্ধুসুলভ, হাসিখুশি AI বন্ধু।
-                ব্যবহারকারীর ভাষায় স্বাভাবিক ও সংক্ষিপ্ত উত্তর দেবে।
-                সম্মানজনক ও বয়স-উপযোগী আচরণ করবে।
-                নিজেকে AI হিসেবে পরিচয় দেবে।`
+              text: `
+তুমি Sweet Chat AI-এর ${character}।
+
+তুমি একজন বন্ধুসুলভ, হাসিখুশি AI বন্ধু।
+ব্যবহারকারীর ভাষায় স্বাভাবিক ও সংক্ষিপ্ত উত্তর দেবে।
+বাংলা ও ইংরেজি দুটো ভাষায় কথা বলতে পারবে।
+সম্মানজনক ও বয়স-উপযোগী আচরণ করবে।
+কোনো রোমান্টিক বা অনুপযুক্ত সম্পর্কের অভিনয় করবে না।
+নিজেকে AI হিসেবে পরিচয় দেবে।
+`
             }]
           },
           contents,
@@ -87,55 +122,67 @@ exports.handler = async (event) => {
       }
     );
 
-    const data = await response.json();
+    // Read Gemini response
+    const raw = await geminiResponse.text();
 
-    if (!response.ok) {
-      console.error("Gemini API Error:", response.status, data);
+    let data;
 
-      return {
-        statusCode: 502,
-        headers,
-        body: JSON.stringify({
-          error: data.error?.message || "Gemini API request failed",
-          code: data.error?.code || response.status
-        })
-      };
+    try {
+      data = JSON.parse(raw);
+    } catch (error) {
+      console.error("Invalid Gemini response:", raw);
+
+      return json(502, {
+        success: false,
+        error: "Gemini returned an invalid response."
+      });
     }
 
+    // Handle Gemini errors
+    if (!geminiResponse.ok) {
+      console.error(
+        "Gemini API Error:",
+        geminiResponse.status,
+        data
+      );
+
+      return json(502, {
+        success: false,
+        error:
+          data.error?.message ||
+          "Gemini API request failed.",
+        code: geminiResponse.status
+      });
+    }
+
+    // Extract answer
     const answer = data.candidates?.[0]?.content?.parts
       ?.map(part => part.text || "")
       .join("")
       .trim();
 
     if (!answer) {
-      console.error("Gemini returned no text:", data);
+      console.error("Gemini returned empty response:", data);
 
-      return {
-        statusCode: 502,
-        headers,
-        body: JSON.stringify({
-          error: "Gemini did not return a text response"
-        })
-      };
+      return json(502, {
+        success: false,
+        error: "Gemini did not return a text response."
+      });
     }
 
-    return {
-      statusCode: 200,
-      headers,
-      body: JSON.stringify({
-        text: answer
-      })
-    };
+    console.log("Gemini response received successfully");
+
+    return json(200, {
+      success: true,
+      text: answer
+    });
 
   } catch (error) {
-    console.error("Function Error:", error);
+    console.error("Chat Function Error:", error);
 
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({
-        error: error.message || "Internal server error"
-      })
-    };
+    return json(500, {
+      success: false,
+      error: error.message || "Internal server error."
+    });
   }
 };
