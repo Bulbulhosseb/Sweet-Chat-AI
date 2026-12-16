@@ -12,7 +12,7 @@ exports.handler = async (event) => {
     body: JSON.stringify(data)
   });
 
-  // OPTIONS request
+  // Handle browser preflight
   if (event.httpMethod === "OPTIONS") {
     return {
       statusCode: 204,
@@ -21,47 +21,46 @@ exports.handler = async (event) => {
     };
   }
 
-  // Only POST is accepted
+  // Only POST requests
   if (event.httpMethod !== "POST") {
     return json(405, {
-      success: false,
-      error: "Method not allowed. Please use POST."
+      error: "Method not allowed"
     });
   }
 
   try {
     console.log("Chat Function: POST request received");
 
-    // Check API key
-    const apiKey = process.env.GEMINI_API_KEY;
+    // Read and clean API key
+    const rawKey = process.env.GEMINI_API_KEY || "";
+
+    const apiKey = rawKey
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, "")
+      .trim();
 
     if (!apiKey) {
-      console.error("GEMINI_API_KEY is missing");
-
       return json(500, {
-        success: false,
-        error: "GEMINI_API_KEY Netlify environment variable-এ পাওয়া যায়নি।"
+        error: "GEMINI_API_KEY is missing in Netlify."
       });
     }
 
-    // Read request body
+    // Parse request
     let body;
 
     try {
       body = JSON.parse(event.body || "{}");
-    } catch (error) {
+    } catch {
       return json(400, {
-        success: false,
-        error: "Invalid request JSON."
+        error: "Invalid JSON request."
       });
     }
 
     const character = String(body.character || "বন্ধু");
+
     const history = Array.isArray(body.history)
       ? body.history
       : [];
 
-    // Prepare chat history
     const contents = history
       .slice(-16)
       .map(item => {
@@ -71,18 +70,17 @@ exports.handler = async (event) => {
 
         const message = String(
           item.parts?.[0]?.text || ""
-        ).trim();
+        );
 
         return {
           role,
           parts: [{ text: message }]
         };
       })
-      .filter(item => item.parts[0].text.length > 0);
+      .filter(item => item.parts[0].text.trim());
 
-    if (contents.length === 0) {
+    if (!contents.length) {
       return json(400, {
-        success: false,
         error: "No chat message received."
       });
     }
@@ -91,7 +89,7 @@ exports.handler = async (event) => {
 
     // Gemini API
     const geminiResponse = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
       {
         method: "POST",
         headers: {
@@ -103,12 +101,10 @@ exports.handler = async (event) => {
             parts: [{
               text: `
 তুমি Sweet Chat AI-এর ${character}।
-
 তুমি একজন বন্ধুসুলভ, হাসিখুশি AI বন্ধু।
 ব্যবহারকারীর ভাষায় স্বাভাবিক ও সংক্ষিপ্ত উত্তর দেবে।
 বাংলা ও ইংরেজি দুটো ভাষায় কথা বলতে পারবে।
 সম্মানজনক ও বয়স-উপযোগী আচরণ করবে।
-কোনো রোমান্টিক বা অনুপযুক্ত সম্পর্কের অভিনয় করবে না।
 নিজেকে AI হিসেবে পরিচয় দেবে।
 `
             }]
@@ -122,51 +118,41 @@ exports.handler = async (event) => {
       }
     );
 
-    // Read Gemini response
     const raw = await geminiResponse.text();
 
     let data;
 
     try {
       data = JSON.parse(raw);
-    } catch (error) {
-      console.error("Invalid Gemini response:", raw);
-
+    } catch {
+      console.error("Invalid Gemini response");
       return json(502, {
-        success: false,
-        error: "Gemini returned an invalid response."
+        error: "Gemini returned invalid JSON."
       });
     }
 
-    // Handle Gemini errors
     if (!geminiResponse.ok) {
       console.error(
         "Gemini API Error:",
         geminiResponse.status,
-        data
+        data.error?.message
       );
 
       return json(502, {
-        success: false,
-        error:
-          data.error?.message ||
+        error: data.error?.message ||
           "Gemini API request failed.",
         code: geminiResponse.status
       });
     }
 
-    // Extract answer
     const answer = data.candidates?.[0]?.content?.parts
       ?.map(part => part.text || "")
       .join("")
       .trim();
 
     if (!answer) {
-      console.error("Gemini returned empty response:", data);
-
       return json(502, {
-        success: false,
-        error: "Gemini did not return a text response."
+        error: "Gemini returned an empty answer."
       });
     }
 
@@ -181,7 +167,6 @@ exports.handler = async (event) => {
     console.error("Chat Function Error:", error);
 
     return json(500, {
-      success: false,
       error: error.message || "Internal server error."
     });
   }
