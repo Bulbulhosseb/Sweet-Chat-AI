@@ -94,7 +94,7 @@ body{
 
 .message-row{
  display:flex;margin:13px 0;gap:7px;
- align-items:flex-end;animation:appear .2s ease;
+ align-items:flex-end;
 }
 .message-row.mine{justify-content:flex-end}
 
@@ -180,10 +180,6 @@ body{
 .hidden{display:none!important}
 
 @keyframes blink{to{transform:translateY(-4px);opacity:.5}}
-@keyframes appear{
- from{opacity:0;transform:translateY(6px)}
- to{opacity:1;transform:translateY(0)}
-}
 
 @media(max-width:650px){
  .sidebar{position:absolute;inset:0;width:100%;z-index:5}
@@ -207,55 +203,56 @@ body{
 
 <main class="chat">
 
- <header class="header">
-  <button class="back" onclick="showFriends()">‹</button>
-  <img id="headerAvatar" src="" alt="">
-  <div class="user-info">
-   <b id="headerName"></b>
-   <small>● Active now</small>
-  </div>
-  <button class="tool" onclick="showProfile()">ⓘ</button>
- </header>
-
- <div class="profile">
-  <img id="profileAvatar" src="" alt="">
-  <div class="profile-info">
-   <b id="profileName"></b>
-   <small id="profileBio"></small>
-  </div>
-  <span class="active-now">● Active now</span>
+<header class="header">
+ <button class="back" onclick="showFriends()">‹</button>
+ <img id="headerAvatar" src="" alt="">
+ <div class="user-info">
+  <b id="headerName"></b>
+  <small>● Active now</small>
  </div>
+ <button class="tool" onclick="showProfile()">ⓘ</button>
+</header>
 
- <section class="messages" id="messages">
-  <div class="day">আজ</div>
- </section>
-
- <div class="typing hidden" id="typing">
-  <div class="dots"><i></i><i></i><i></i></div>
-  <span id="typingName">Typing...</span>
+<div class="profile">
+ <img id="profileAvatar" src="" alt="">
+ <div class="profile-info">
+  <b id="profileName"></b>
+  <small id="profileBio"></small>
  </div>
+ <span class="active-now">● Active now</span>
+</div>
 
- <div class="composer-area">
-  <div class="emoji-panel hidden" id="emojiPanel"></div>
+<section class="messages" id="messages">
+ <div class="day">আজ</div>
+</section>
 
-  <form class="composer" id="chatForm">
-   <button type="button" class="tool" onclick="toggleEmoji()">☺</button>
-   <textarea id="messageInput" rows="1"
-    placeholder="Message লিখুন..."></textarea>
-   <button type="submit" class="send" id="sendButton">➤</button>
-  </form>
+<div class="typing hidden" id="typing">
+ <div class="dots"><i></i><i></i><i></i></div>
+ <span id="typingName">Typing...</span>
+</div>
 
-  <div class="footer">Sweet Chat AI · বাংলা ও English</div>
- </div>
+<div class="composer-area">
+ <div class="emoji-panel hidden" id="emojiPanel"></div>
+
+ <form class="composer" id="chatForm">
+  <button type="button" class="tool" onclick="toggleEmoji()">☺</button>
+  <textarea id="messageInput" rows="1" placeholder="Message লিখুন..."></textarea>
+  <button type="submit" class="send" id="sendButton">➤</button>
+ </form>
+
+ <div class="footer">Sweet Chat AI · বাংলা ও English</div>
+</div>
 
 </main>
 </div>
 
 <script>
-/* NETLIFY GEMINI BACKEND */
-const API_URL = "https://sweet-chat-ai.netlify.app/.netlify/functions";
+"use strict";
 
-/* AI FRIENDS */
+/* BACKEND */
+const API_URL = "https://sweet-chat-ai.netlify.app/.netlify/functions/chat";
+
+/* FRIENDS */
 const friends = [
  {
   id:"arian",
@@ -283,46 +280,47 @@ const friends = [
  }
 ];
 
-let selected="arian";
-let chats={};
+let selected = "arian";
+let chats = {};
 
-try{
- chats=JSON.parse(localStorage.getItem("sweetChats")||"{}");
-}catch(e){
- chats={};
+try {
+ chats = JSON.parse(localStorage.getItem("sweetChats") || "{}");
+ if(!chats || typeof chats !== "object" || Array.isArray(chats)) chats = {};
+} catch(e) {
+ chats = {};
 }
 
-const emojis=[
+const emojis = [
  "😀","😂","🤣","😍","🥰",
  "😘","❤️","💕","😭","😎",
  "😉","😊","🥺","😜","🤭",
  "🔥","👍","✨","🎉","😮"
 ];
 
-const reactions=["❤️","😂","😮","😢","😡","👍"];
+const reactions = ["❤️","😂","😮","😢","😡","👍"];
 
 function currentFriend(){
- return friends.find(f=>f.id===selected);
+ return friends.find(f => f.id === selected) || friends[0];
 }
 
 function getChat(){
- if(!Array.isArray(chats[selected])) chats[selected]=[];
+ if(!Array.isArray(chats[selected])) chats[selected] = [];
  return chats[selected];
 }
 
 function save(){
- try{
-  localStorage.setItem("sweetChats",JSON.stringify(chats));
- }catch(e){
-  console.error("Chat save failed",e);
+ try {
+  localStorage.setItem("sweetChats", JSON.stringify(chats));
+ } catch(e) {
+  console.error("Save error:", e);
  }
 }
 
 /* FRIEND LIST */
 function loadFriends(){
- document.getElementById("friendList").innerHTML=
- friends.map(f=>`
-  <div class="friend ${f.id===selected?'active':''}"
+ document.getElementById("friendList").innerHTML =
+ friends.map(f => `
+  <div class="friend ${f.id === selected ? "active" : ""}"
    onclick="selectFriend('${f.id}')">
    <img src="${f.avatar}" alt="">
    <div class="friend-info">
@@ -335,14 +333,14 @@ function loadFriends(){
 
 /* SELECT FRIEND */
 function selectFriend(id){
- selected=id;
- const f=currentFriend();
+ selected = id;
+ const f = currentFriend();
 
- document.getElementById("headerAvatar").src=f.avatar;
- document.getElementById("headerName").textContent=f.name;
- document.getElementById("profileAvatar").src=f.avatar;
- document.getElementById("profileName").textContent=f.name;
- document.getElementById("profileBio").textContent=f.bio;
+ document.getElementById("headerAvatar").src = f.avatar;
+ document.getElementById("headerName").textContent = f.name;
+ document.getElementById("profileAvatar").src = f.avatar;
+ document.getElementById("profileName").textContent = f.name;
+ document.getElementById("profileBio").textContent = f.bio;
 
  document.getElementById("sidebar").classList.add("hide");
  document.getElementById("typing").classList.add("hidden");
@@ -352,68 +350,67 @@ function selectFriend(id){
  renderMessages();
 }
 
-/* MESSAGE RENDER */
+/* RENDER */
 function renderMessages(){
- const box=document.getElementById("messages");
- box.innerHTML='<div class="day">আজ</div>';
+ const box = document.getElementById("messages");
+ box.innerHTML = '<div class="day">আজ</div>';
 
- getChat().forEach(m=>{
-  const row=document.createElement("div");
-  row.className="message-row "+(m.role==="user"?"mine":"theirs");
-  row.dataset.id=m.id;
+ getChat().forEach(m => {
+  const row = document.createElement("div");
+  row.className = "message-row " + (m.role === "user" ? "mine" : "theirs");
 
-  if(m.role==="assistant"){
-   const avatar=document.createElement("img");
-   avatar.className="msg-avatar";
-   avatar.src=currentFriend().avatar;
+  if(m.role !== "user"){
+   const avatar = document.createElement("img");
+   avatar.className = "msg-avatar";
+   avatar.src = currentFriend().avatar;
    row.appendChild(avatar);
   }
 
-  const content=document.createElement("div");
-  const bubble=document.createElement("div");
-  bubble.className="bubble";
-  bubble.textContent=m.text;
+  const content = document.createElement("div");
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = m.text;
 
-  const meta=document.createElement("div");
-  meta.className="meta";
-  meta.textContent=m.time+" ";
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = m.time || "";
 
   if(m.reaction){
-   const reaction=document.createElement("button");
-   reaction.className="reaction";
-   reaction.textContent=m.reaction;
+   const reaction = document.createElement("button");
+   reaction.className = "reaction";
+   reaction.textContent = m.reaction;
    meta.appendChild(reaction);
   }
 
-  content.append(bubble,meta);
+  content.append(bubble, meta);
   row.appendChild(content);
 
-  if(m.role==="user"){
-   const tick=document.createElement("span");
-   tick.textContent="✓✓";
-   tick.style.color="#a77de0";
+  if(m.role === "user"){
+   const tick = document.createElement("span");
+   tick.textContent = "✓✓";
+   tick.style.color = "#a77de0";
    row.appendChild(tick);
   }
 
-  bubble.addEventListener("contextmenu",e=>{
+  bubble.addEventListener("contextmenu", e => {
    e.preventDefault();
    showReaction(m.id);
   });
 
   let timer;
-  bubble.addEventListener("touchstart",()=>{
-   timer=setTimeout(()=>showReaction(m.id),500);
+  bubble.addEventListener("touchstart", () => {
+   timer = setTimeout(() => showReaction(m.id), 500);
   });
-  bubble.addEventListener("touchend",()=>clearTimeout(timer));
-  bubble.addEventListener("touchmove",()=>clearTimeout(timer));
+  bubble.addEventListener("touchend", () => clearTimeout(timer));
+  bubble.addEventListener("touchmove", () => clearTimeout(timer));
 
   box.appendChild(row);
  });
 
  if(!getChat().length){
-  const empty=document.createElement("div");
-  empty.className="empty";
-  empty.innerHTML="<span>♡</span><br><b>আড্ডা শুরু করো!</b><br>তুমি প্রথম মেসেজ পাঠাও।";
+  const empty = document.createElement("div");
+  empty.className = "empty";
+  empty.innerHTML = "<span>♡</span><br><b>আড্ডা শুরু করো!</b><br>তুমি প্রথম মেসেজ পাঠাও।";
   box.appendChild(empty);
  }
 
@@ -422,102 +419,133 @@ function renderMessages(){
 
 /* TIME */
 function getTime(){
- return new Date().toLocaleTimeString([],{
-  hour:"2-digit",minute:"2-digit"
+ return new Date().toLocaleTimeString([], {
+  hour:"2-digit",
+  minute:"2-digit"
  });
 }
 
-/* SEND MESSAGE */
-document.getElementById("chatForm").addEventListener("submit",async e=>{
+/* SEND */
+document.getElementById("chatForm").addEventListener("submit", async e => {
  e.preventDefault();
 
- const input=document.getElementById("messageInput");
- const button=document.getElementById("sendButton");
- const text=input.value.trim();
+ const input = document.getElementById("messageInput");
+ const button = document.getElementById("sendButton");
+ const text = input.value.trim();
 
- if(!text || button.disabled)return;
+ if(!text || button.disabled) return;
 
  getChat().push({
-  id:Date.now().toString(),
-  role:"user",
-  text:text,
-  time:getTime()
+  id: Date.now().toString(),
+  role: "user",
+  text,
+  time: getTime()
  });
 
  save();
 
- input.value="";
- input.style.height="auto";
+ input.value = "";
+ input.style.height = "auto";
  document.getElementById("emojiPanel").classList.add("hidden");
 
  renderMessages();
+ button.disabled = true;
 
- button.disabled=true;
-
- try{
+ try {
   await getAIReply();
- }finally{
-  button.disabled=false;
+ } finally {
+  button.disabled = false;
   input.focus();
  }
 });
 
-/* GEMINI AI REPLY */
+/* GEMINI API */
 async function getAIReply(){
- const typing=document.getElementById("typing");
+ const typing = document.getElementById("typing");
 
- document.getElementById("typingName").textContent=
- currentFriend().name+" is typing...";
+ document.getElementById("typingName").textContent =
+ currentFriend().name + " is typing...";
 
  typing.classList.remove("hidden");
  scrollBottom();
 
- try{
-  const history=getChat().slice(-16).map(m=>({
-   role:m.role==="assistant"?"model":"user",
-   parts:[{text:m.text}]
+ try {
+  const history = getChat().slice(-16).map(m => ({
+   role: m.role === "assistant" ? "model" : "user",
+   parts: [{text: m.text}]
   }));
 
-  const response=await fetch(API_URL+"/chat",{
-   method:"POST",
-   headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({
-    character:currentFriend().name,
-    history:history
-   })
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
 
-  const data=await response.json();
+  let response;
+
+  try {
+   response = await fetch(API_URL, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({
+     character: currentFriend().name,
+     history
+    }),
+    signal: controller.signal
+   });
+  } finally {
+   clearTimeout(timeout);
+  }
+
+  const raw = await response.text();
+
+  console.log("Server status:", response.status);
+  console.log("Server response:", raw);
+
+  let data;
+
+  try {
+   data = JSON.parse(raw);
+  } catch {
+   throw new Error("Server returned invalid JSON: " + raw.slice(0,300));
+  }
 
   if(!response.ok){
-   throw new Error(data.error||"API error");
+   throw new Error(
+    "HTTP " + response.status + ": " +
+    (data.error || "Server request failed")
+   );
   }
 
-  if(!data.text){
-   throw new Error("Empty AI response");
+  if(!data.text || typeof data.text !== "string"){
+   throw new Error(data.error || "AI returned an empty response");
   }
 
   getChat().push({
-   id:Date.now().toString(),
-   role:"assistant",
-   text:data.text,
-   time:getTime()
+   id: Date.now().toString(),
+   role: "assistant",
+   text: data.text,
+   time: getTime()
   });
 
- }catch(error){
-  console.error("Gemini error:",error);
+ } catch(error) {
+  console.error("Sweet Chat AI Error:", error);
+
+  let errorMessage = error.message || "Unknown error";
+
+  if(error.name === "AbortError"){
+   errorMessage = "Server response timeout. আবার চেষ্টা করো।";
+  }
 
   getChat().push({
-   id:Date.now().toString(),
-   role:"assistant",
-   text:"দুঃখিত! এখন উত্তর দিতে পারছি না। একটু পরে আবার চেষ্টা করো।",
-   time:getTime()
+   id: Date.now().toString(),
+   role: "assistant",
+   text: "⚠️ সমস্যা: " + errorMessage,
+   time: getTime()
   });
+
+ } finally {
+  save();
+  typing.classList.add("hidden");
+  renderMessages();
  }
-
- save();
- typing.classList.add("hidden");
- renderMessages();
 }
 
 /* EMOJI */
@@ -525,38 +553,45 @@ function toggleEmoji(){
  document.getElementById("emojiPanel").classList.toggle("hidden");
 }
 
-document.getElementById("emojiPanel").innerHTML=
- emojis.map(e=>`<button type="button" onclick="insertEmoji('${e}')">${e}</button>`).join("");
+document.getElementById("emojiPanel").innerHTML =
+ emojis.map(e => `
+  <button type="button" onclick="insertEmoji('${e}')">${e}</button>
+ `).join("");
 
 function insertEmoji(emoji){
- const input=document.getElementById("messageInput");
- const start=input.selectionStart;
- const end=input.selectionEnd;
+ const input = document.getElementById("messageInput");
+ const start = input.selectionStart;
+ const end = input.selectionEnd;
 
- input.value=input.value.slice(0,start)+emoji+input.value.slice(end);
+ input.value =
+  input.value.slice(0,start) +
+  emoji +
+  input.value.slice(end);
+
  input.focus();
- input.selectionStart=input.selectionEnd=start+emoji.length;
+ input.selectionStart = input.selectionEnd = start + emoji.length;
 }
 
-/* MESSAGE REACTION */
+/* REACTIONS */
 function showReaction(id){
  document.querySelector(".reaction-pop")?.remove();
 
- const pop=document.createElement("div");
- pop.className="reaction-pop";
- pop.style.cssText=
+ const pop = document.createElement("div");
+ pop.className = "reaction-pop";
+
+ pop.style.cssText =
  "position:fixed;z-index:20;background:white;padding:8px;border-radius:30px;box-shadow:0 4px 20px #0003;display:flex;gap:7px;bottom:100px;left:50%;transform:translateX(-50%)";
 
- reactions.forEach(r=>{
-  const b=document.createElement("button");
-  b.textContent=r;
-  b.style.cssText=
-  "border:0;background:#f5edf8;border-radius:50%;padding:8px;font-size:20px";
+ reactions.forEach(r => {
+  const b = document.createElement("button");
+  b.textContent = r;
+  b.style.cssText =
+   "border:0;background:#f5edf8;border-radius:50%;padding:8px;font-size:20px";
 
-  b.onclick=()=>{
-   const m=getChat().find(x=>x.id===id);
+  b.onclick = () => {
+   const m = getChat().find(x => x.id === id);
    if(m){
-    m.reaction=r;
+    m.reaction = r;
     save();
     renderMessages();
    }
@@ -569,50 +604,51 @@ function showReaction(id){
  document.body.appendChild(pop);
 }
 
-/* AUTO SCROLL */
-function scrollBottom(smooth=true){
- const box=document.getElementById("messages");
+/* SCROLL */
+function scrollBottom(smooth = true){
+ const box = document.getElementById("messages");
+
  box.scrollTo({
-  top:box.scrollHeight,
-  behavior:smooth?"smooth":"instant"
+  top: box.scrollHeight,
+  behavior: smooth ? "smooth" : "instant"
  });
 }
 
 /* KEYBOARD */
-const input=document.getElementById("messageInput");
+const input = document.getElementById("messageInput");
 
-input.addEventListener("input",()=>{
- input.style.height="auto";
- input.style.height=Math.min(input.scrollHeight,110)+"px";
+input.addEventListener("input", () => {
+ input.style.height = "auto";
+ input.style.height = Math.min(input.scrollHeight,110) + "px";
  scrollBottom();
 });
 
-input.addEventListener("keydown",e=>{
- if(e.key==="Enter"&&!e.shiftKey){
+input.addEventListener("keydown", e => {
+ if(e.key === "Enter" && !e.shiftKey){
   e.preventDefault();
   document.getElementById("chatForm").requestSubmit();
  }
 });
 
 if(window.visualViewport){
- window.visualViewport.addEventListener("resize",()=>scrollBottom(false));
+ window.visualViewport.addEventListener("resize", () => scrollBottom(false));
 }
 
-/* MOBILE BACK */
+/* MOBILE */
 function showFriends(){
  document.getElementById("sidebar").classList.remove("hide");
 }
 
 /* PROFILE */
 function showProfile(){
- const f=currentFriend();
- alert(f.name+"\n"+f.bio+"\nStatus: Active now");
+ const f = currentFriend();
+ alert(f.name + "\n" + f.bio + "\nStatus: Active now");
 }
 
 /* START */
 loadFriends();
 selectFriend("arian");
-</script>
 
+</script>
 </body>
 </html>
